@@ -2,8 +2,10 @@
 FROM python:3.13-slim
 WORKDIR /app
 
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt uvicorn[standard]
+RUN pip install --no-cache-dir poetry
+COPY pyproject.toml poetry.lock ./
+RUN poetry config virtualenvs.create false \
+    && poetry install --no-root --without dev --no-interaction
 
 # Copy backend code (includes Jinja2 templates in oracle/templates/)
 COPY oracle/ ./oracle
