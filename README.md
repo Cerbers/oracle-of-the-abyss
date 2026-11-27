@@ -1,6 +1,6 @@
 # Oracle of the Abyss
 
-A full-stack poetry analysis application that counts syllables, identifies structural patterns, and detects basic poetic devices in poems. Features a FastAPI backend and React frontend.
+A full-stack poetry analysis application that counts syllables, identifies structural patterns, and detects basic poetic devices in poems. Features a FastAPI backend with a server-rendered HTMX frontend — no JavaScript build step.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Built with modular architecture that separates parsing, analysis, and data model
 - **Elision detection** for contractions like "o'er" and "you're"
 - **Automatic title detection** (quoted, all-caps, or filename-matching)
 - **Stanza structure analysis** with line and syllable counts per stanza
-- **Poetic device detection**: Anaphora, rhymes
+- **Poetic device detection**: anaphora, rhyme schemes
 - **Batch processing** for multiple poem files
 - **Fallback estimation** for words not in the CMU dictionary
-- **REST API** for programmatic access
-- **Web interface** for interactive poem analysis
+- **Web interface** for interactive poem analysis (HTMX)
+- **Importable Python API** for programmatic use
 
 ## Installation
 
@@ -26,9 +26,8 @@ Built with modular architecture that separates parsing, analysis, and data model
 
 - Python 3.13 or higher
 - Poetry (for dependency management)
-- Node.js 20+ (for frontend development)
 
-### Backend Setup
+### Setup
 
 1. Clone the repository:
 ```bash
@@ -46,34 +45,17 @@ poetry install
 python -m nltk.downloader cmudict
 ```
 
-### Frontend Setup
-
-```bash
-cd frontend
-npm install
-```
-
 ## Usage
 
 ### Running as a Server
 
-Start the FastAPI backend server:
+Start the FastAPI server:
 
 ```bash
 uvicorn oracle.api:app --reload
 ```
 
-The API will be available at `http://localhost:8000`.
-The root path also serves the built frontend when `dist/index.html` exists (see Docker deployment), while API routes remain available for JSON requests.
-
-To run with the frontend in development mode, open a second terminal:
-
-```bash
-cd frontend
-npm run dev
-```
-
-The frontend will be available at `http://localhost:5173`.
+The app will be available at `http://localhost:8000`. A single process serves everything: the poem form at `/`, the `POST /analyze` fragment endpoint, static assets (HTMX) at `/static`, and the auto-generated API docs at `/docs`.
 
 ### CLI Usage
 
@@ -86,9 +68,14 @@ This will generate analysis files for each poem with the suffix `_analysis.txt`.
 
 Empty or whitespace-only files in the source folder are ignored.
 
-Additionally you can specify a folder to read poems from:
+Specify a custom folder to read poems from:
 ```bash
 poetry run python -m oracle.main --folder "insert absolute or relative path"
+```
+
+Specify a separate output folder for the analysis files:
+```bash
+poetry run python -m oracle.main --folder "path/to/poems" --output-folder "path/to/output"
 ```
 
 Enable performance timing output:
@@ -116,7 +103,7 @@ analysis = analyze_poem(poem)
 # Access results
 print(analysis['syllables_per_line'])  # [[5, 6, 9]]
 print(analysis['line_counts'])          # [3]
-print(analysis['poetic_devices'])       # [[]]
+print(analysis['poetic_devices'])       # [{'anaphora': [], 'rhymes': ['ABC', 'No recognized rhyme pattern']}]
 ```
 
 ### Example Output
@@ -141,154 +128,92 @@ O'er the abyss' watchful maw
 Lines: 4
 Syllables per line: [5, 6, 9, 7]
 
+Rhymes: ['ABCD', 'No recognized rhyme pattern']
+
 Stanza 2:
 Gazes into the weary eyes of a lost stalker
 Lines: 1
 Syllables per line: [13]
 ```
 
-## API
+## Web API
 
-The REST API provides programmatic access to poem analysis.
+The web interface talks to three endpoints served by the same FastAPI app.
 
 ### Endpoints
 
+#### `GET /`
+
+Serves the main page: the poem submission form, wired with HTMX (`hx-post="/analyze"`).
+
 #### `POST /analyze`
 
-Analyze a single poem.
+Analyzes a submitted poem and returns an HTML fragment that HTMX swaps into the result area.
 
-**Request:**
-```json
-{
-  "poem_text": "Born out of the void\nAmidst the stars of flesh",
-  "title": "My Poem"
-}
-```
+**Request:** form data (not JSON):
+- `poem_text` (required) — the poem text
+- `title` (optional, defaults to "Untitled")
 
-**Response:**
-```json
-{
-  "stanza_texts": ["Born out of the void\nAmidst the stars of flesh"],
-  "line_counts": [2],
-  "syllables_per_line": [[5, 6]],
-  "poetic_devices": [[]]
-}
-```
-
-The `poetic_devices` field is a list of stanza-level detections produced by analysis heuristics.
-
-#### `POST /batch-analyze`
-
-Analyze multiple poems in one request.
-
-**Request:**
-```json
-{
-  "poems": [
-    {"poem_text": "...", "title": "Poem 1"},
-    {"poem_text": "...", "title": "Poem 2"}
-  ]
-}
-```
-
-**Response:**
-```json
-{
-  "results": [
-    {
-      "title": "Poem 1",
-      "analysis": {
-        "stanza_texts": ["First stanza"],
-        "line_counts": [1],
-        "syllables_per_line": [[3]],
-        "poetic_devices": []
-      },
-      "error": null
-    },
-    {
-      "title": "Poem 2",
-      "analysis": {
-        "stanza_texts": ["Second stanza"],
-        "line_counts": [1],
-        "syllables_per_line": [[4]],
-        "poetic_devices": []
-      },
-      "error": null
-    }
-  ],
-  "total": 2
-}
-```
+**Response:** an HTML fragment rendered from the `analysis.html` template — either the per-stanza analysis (stanza text, line counts, syllables per line, anaphora, rhyme scheme) or an error message. Errors are returned with HTTP 200 so HTMX swaps them into the page instead of ignoring the response.
 
 #### `GET /health`
 
-Health check for the API and its dependencies.
+Health check for the API and its dependencies. Verifies the CMU dictionary loaded by counting syllables in "rhythm" (2 = CMU works, 1 = fallback only).
 
 **Response:**
 ```json
 {
   "status": "healthy",
   "syllable_counter": "operational",
-  "cmu_dict": "loaded"
+  "cmu_dict": "loaded",
+  "message": "CMU works correctly",
+  "test_word": "rhythm",
+  "test_word_syllables_count": 2
 }
 ```
 
 ## Frontend
 
-The web interface provides an interactive way to analyze poems.
+The web interface is server-rendered: FastAPI renders Jinja2 templates and HTMX swaps HTML fragments into the page. There is no separate JavaScript application and no build step.
 
 ### Features
 
-- **Poem input form** with title and text fields
-- **Real-time analysis** via API integration
-- **Formatted output** displaying stanza structure and syllable counts from backend analysis
-- **Responsive design** using Tailwind CSS
+- **Poem input form** with optional title and text fields
+- **In-place results** — the `POST /analyze` fragment is swapped into the page by HTMX, no reload
+- **Formatted output** displaying stanza text, line counts, syllables per line, anaphora, and rhyme scheme
+- **Inline error messages** rendered in the result area
+- **Self-contained styling** (inline CSS in the template); HTMX is served locally from `static/`, no CDN dependency
 
 ### Technology Stack
 
-- React 19
-- Vite (build tool)
-- Tailwind CSS (styling)
-- Axios (HTTP client)
-
-### Environment Configuration
-
-The frontend uses environment variables for API configuration:
-
-- `.env` (development): `VITE_API_URL=http://localhost:8000`
-- `.env.production` (production): `VITE_API_URL=https://oracle-of-the-abyss.onrender.com`
+- HTMX (served from `static/htmx.min.js`)
+- Jinja2 templates (`oracle/templates/`, server-rendered with autoescaping)
 
 ## Project Structure
 
 ```
 oracle-of-the-abyss/
 ├── oracle/                      # Python backend
-│   ├── api.py                   # FastAPI application & REST endpoints
+│   ├── api.py                   # FastAPI app: endpoints, template rendering, static serving
 │   ├── analyzer.py              # Main analysis orchestration
 │   ├── poem_model.py            # Poem dataclass with cached properties
-│   ├── analysis/                # Analysis extensions
-│   │   ├── base.py              # Domain-level analysis helpers (anaphora)
-│   │   └── rhymes.py            # Rhyme detection module (rhyme scheme, end rhymes)
+│   ├── analysis/                # Poetic device detection
+│   │   ├── base.py              # Anaphora detection
+│   │   └── rhymes.py            # Rhyme scheme detection
 │   ├── parser.py                # Text parsing into domain objects
 │   ├── domain_objects.py        # Core domain models (Word, Line, Stanza)
 │   ├── syllable_counter.py      # Syllable counting logic
-│   ├── utils.py                 # Helper functions
+│   ├── utils.py                 # Helper functions (title detection)
 │   ├── main.py                  # CLI entry point
+│   ├── templates/               # Jinja2 templates (index.html, analysis.html)
 │   └── intern/
 │       └── lookout.py           # Performance monitoring
-├── frontend/                    # React frontend
-│   ├── src/
-│   │   ├── App.jsx              # Main app component
-│   │   ├── main.jsx             # React entry point
-│   │   └── components/
-│   │       ├── UserInputBox.jsx      # Poem input form
-│   │       └── AnalysisOutputBox.jsx # Results display
-│   ├── vite.config.js           # Vite configuration
-│   └── package.json             # Node dependencies
+├── static/
+│   └── htmx.min.js              # HTMX library served at /static
 ├── tests/                       # Test suite
-├── docs/                        # Documentation
+├── docs/                        # pdoc-generated API documentation
 ├── user poems/                  # Sample poem files
-├── Dockerfile                   # Multi-stage Docker build
+├── Dockerfile                   # Single-stage Docker build
 ├── render.yaml                  # Render deployment config
 └── pyproject.toml               # Python project metadata
 ```
@@ -324,7 +249,12 @@ Testing is used as a safety net and as executable documentation of expected beha
 
 ### Poetic Device Detection
 
-The `analyze_poem` pipeline additionally runs stanza-level heuristics (from `oracle/analysis/base.py`) to identify repeated leading-phrase patterns, currently surfaced as `poetic_devices` in API and CLI outputs.
+The `analyze_poem` pipeline runs stanza-level heuristics from `oracle/analysis/`:
+
+- **Anaphora** (`base.py`) — detects repeated opening phrases on consecutive lines
+- **Rhyme schemes** (`rhymes.py`) — assigns scheme letters based on phonemes from the last stressed vowel onward, and names common patterns (Rhyming Couplets, Alternating Rhyme, Enclosed Rhyme, …)
+
+Results are surfaced per stanza in the `poetic_devices` field of CLI and programmatic output.
 
 ### Handling Multiple Pronunciations
 
@@ -348,9 +278,9 @@ services:
         value: 10000
 ```
 
-The Dockerfile uses a multi-stage build:
-1. Stage 1 (Node.js): Builds the React frontend
-2. Stage 2 (Python): Runs FastAPI and serves the built frontend
+The Dockerfile is a single-stage build:
+1. Base `python:3.13-slim`; installs `requirements.txt`
+2. Copies `oracle/` (templates included) and `static/`; starts Uvicorn (`oracle.api:app`) on the `PORT` env var (default 8000)
 
 ## Known Limitations
 
@@ -364,9 +294,8 @@ I'm aware of these limitations and will address them as the project continues.
 - [ ] Support for multiple pronunciation variants per word
 - [ ] Pattern detection across stanzas (rhyme schemes, meter)
 - [x] CLI with arguments for custom folders and performance mode
-
+- [x] Web interface (server-rendered HTMX frontend)
 - [ ] CLI output format options (JSON / markdown / plain text)
-
 - [ ] Improved error handling and user feedback
 - [ ] Performance optimization for large poem collections
 

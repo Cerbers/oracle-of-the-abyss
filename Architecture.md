@@ -143,7 +143,7 @@ graph TB
 - Jinja2 templates with autoescaping; no React, no bundler, no node_modules
 
 **Infrastructure**
-- Single-stage Docker build (`python:3.12-slim`)
+- Single-stage Docker build (`python:3.13-slim`)
 - One FastAPI process serves the page, the analysis fragments, and static assets
 - Render deployment; port from the `PORT` env var (default 8000)
 
@@ -584,7 +584,3 @@ Core layers:
 **Analysis features:**
 - Support multiple pronunciation variants + best-fit meter detection
 
-**Web/infrastructure:**
-- Browser-level tests (Playwright) for the HTMX interactions
-- Consider API versioning if public usage grows
-- Possibly re-expose a JSON variant of `/analyze` if a non-HTMX consumer ever appears
