@@ -1,0 +1,24 @@
+{% if error %}
+<p class="error">Error: {{ error }}</p>
+{% else %}
+<h2>{{ title }}</h2>
+{% for stanza in stanza_texts %}
+{% set i = loop.index0 %}
+<div class="stanza">
+    <h3>Stanza {{ loop.index }}:</h3>
+    <pre>{{ stanza }}</pre>
+    <p>Lines: {{ line_counts[i] }}</p>
+    <p>Syllables per line: {{ syllables_per_line[i] | join(', ') }}</p>
+    {% set devices = poetic_devices[i] %}
+    {% if devices.anaphora %}
+    <p>Anaphora: {{ devices.anaphora | join(', ') }}</p>
+    {% endif %}
+    {% if devices.rhymes %}
+    <p>Rhyme scheme: {{ devices.rhymes | join(' — ') }}</p>
+    {% endif %}
+</div>
+{% if not loop.last %}
+<hr>
+{% endif %}
+{% endfor %}
+{% endif %}

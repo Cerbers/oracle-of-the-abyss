@@ -1,25 +1,15 @@
-# Stage 1: Build the React frontend
-FROM node:22.23.4 AS frontend-build
-WORKDIR /app/frontend
-COPY frontend/package*.json ./
-RUN npm ci
-COPY frontend/ ./
-RUN npm run build  # Creates dist/ in this stage
-
-# Stage 2: Python/FastAPI backend
+# Python/FastAPI backend serving the HTMX frontend (no JS build step needed)
 FROM python:3.12-slim
 WORKDIR /app
 
-# Install Python deps (adjust if your requirements.txt is elsewhere)
-# Assuming you have requirements.txt in oracle/ — if not, create one there
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt uvicorn[standard]
 
-# Copy backend code
+# Copy backend code (includes Jinja2 templates in oracle/templates/)
 COPY oracle/ ./oracle
 
-# Copy built frontend dist from previous stage
-COPY --from=frontend-build /app/frontend/dist ./dist
+# Copy static assets (htmx.min.js)
+COPY static/ ./static
 
 # Expose port
 EXPOSE 8000
